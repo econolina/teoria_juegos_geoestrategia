@@ -540,6 +540,8 @@ function nashFromMatrix(nc, get){
   }
   return out;
 }
+// Pagos de la matriz leídos del árbol: la celda (fila i, columna k) es el final de la rama correspondiente.
+function tpf(d){ return (i, k) => { const v = (d.treePay || {})[cellKey(d, i, p2Strats(d)[k])]; return (v && v.length === 2 && v.every(x => String(x).trim() !== "")) ? v : ["?", "?"]; }; }
 /* ---------- árbol en SVG ---------- */
 function wrap(t, n){ const w = String(t || "").split(/\s+/), L = []; let c = ""; for (const x of w){ if ((c + " " + x).trim().length > n){ if (c) L.push(c); c = x; } else c = (c + " " + x).trim(); } if (c) L.push(c); return L.length ? L : [""]; }
 function tspans(lines, x, y, lh){ return lines.map((l, k) => `<tspan x="${x}" y="${y + k * lh}">${esc(l)}</tspan>`).join(""); }
@@ -708,14 +710,14 @@ function renderA(id, k){
   <div class="actions"><button class="btn sec" onclick="checkTree(${id})">Comprobar con mi ranking</button>${st === 4 ? `<button class="btn" onclick="nextA(${id},5)">Continuar</button>` : ""}</div><div class="msg" id="m4"></div></div>`;
   // 6 matriz
   h += `<div class="card ${lock(5)}"><h3><span class="num">6</span>La matriz (forma estratégica)</h3>
-  <p class="muted">Las filas son las estrategias de ${esc(d.p[0] || "jugador 1")} y las columnas las de ${esc(d.p[1] || "jugador 2")}: las mismas que aparecen en el árbol. ${d.seq && d.resp.includes(false) ? "Cuando una rama del árbol termina sin que decida " + esc(d.p[1] || "el jugador 2") + ", ese resultado se repite en las dos columnas de su fila. " : ""}Escribe los pagos en cada celda.</p>
-  <div style="overflow-x:auto">${st >= 5 ? matrixHTML(d, "input") : ""}</div>
-  <div class="actions"><button class="btn sec" onclick="checkMat(${id})">Comprobar con mi árbol</button>${st === 5 ? `<button class="btn" onclick="nextA(${id},6)">Continuar</button>` : ""}</div><div class="msg" id="m5"></div></div>`;
+  <p class="muted">Las filas son las estrategias de ${esc(d.p[0] || "jugador 1")} y las columnas las de ${esc(d.p[1] || "jugador 2")}: las mismas que aparecen en el árbol. ${d.seq && d.resp.includes(false) ? "Cuando una rama del árbol termina sin que decida " + esc(d.p[1] || "el jugador 2") + ", ese resultado se repite en las dos columnas de su fila. " : ""}La matriz se construye automáticamente con los pagos que escribiste en el árbol, de modo que las dos representaciones son idénticas: cada celda es el final de una rama. Revisa que cada pago esté en la celda que corresponde a su rama; si quieres cambiar un pago, cámbialo en el árbol.</p>
+  <div style="overflow-x:auto" id="matBox">${st >= 5 ? matrixHTML(d, "view", tpf(d)) : ""}</div>
+  ${st === 5 ? `<div class="actions"><button class="btn" onclick="nextA(${id},6)">Continuar</button></div>` : ""}<div class="msg" id="m5"></div></div>`;
   // 7 Nash
-  const mpf = (i, kk) => { const v = d.matPay[i + "|" + kk]; return v ? v : ["?", "?"]; };
+  const mpf = tpf(d);
   h += `<div class="card ${lock(6)}"><h3><span class="num">7</span>El equilibrio de Nash</h3>
   <p class="muted">Marca las celdas que son equilibrio de Nash: ningún jugador mejora cambiando su estrategia si el otro mantiene la suya. Puede haber más de uno.</p>
-  <div style="overflow-x:auto">${st >= 6 ? matrixHTML(d, "nash", mpf, d.nash) : ""}</div><div class="chk" style="margin-top:6px"><input type="checkbox" id="nnone" ${d.nashNone ? "checked" : ""}> No hay ningún equilibrio de Nash en estrategias puras</div>
+  <div style="overflow-x:auto" id="nashBox">${st >= 6 ? matrixHTML(d, "nash", mpf, d.nash) : ""}</div><div class="chk" style="margin-top:6px"><input type="checkbox" id="nnone" ${d.nashNone ? "checked" : ""}> No hay ningún equilibrio de Nash en estrategias puras</div>
   <label>Explica por qué (mejores respuestas o estrategias dominantes)</label><textarea class="f" data-f="nashWhy">${esc(d.nashWhy)}</textarea>
   <div class="actions"><button class="btn sec" onclick="checkNash(${id})">Comprobar con mis pagos</button>${st === 6 ? `<button class="btn" onclick="nextA(${id},7)">Continuar</button>` : ""}</div><div class="msg" id="m6"></div></div>`;
   // 8 tipo
@@ -745,11 +747,16 @@ function bindA(id){
   document.querySelectorAll('.rp').forEach(el => el.onchange = () => { d.resp[+el.dataset.i] = el.checked; if (!d.resp[0] && !d.resp[1]) { d.resp[+el.dataset.i] = true; el.checked = true; } d.ranks = {}; d.treePay = {}; d.matPay = {}; d.nash = []; save(); rerender(id); });
   document.querySelectorAll('select.rk').forEach(el => el.onchange = () => { const k = el.dataset.k; d.ranks[k] = d.ranks[k] || ["", ""]; d.ranks[k][+el.dataset.p] = el.value; save(); });
   document.querySelectorAll('textarea.wy').forEach(el => el.oninput = () => { const k = el.dataset.k; d.why[k] = d.why[k] || ["", ""]; d.why[k][+el.dataset.p] = el.value; save(); });
-  document.querySelectorAll('input.tp').forEach(el => el.oninput = () => { const k = el.dataset.k; d.treePay[k] = d.treePay[k] || ["", ""]; d.treePay[k][+el.dataset.p] = el.value.trim(); save(); });
-  document.querySelectorAll('input.mp').forEach(el => el.oninput = () => { const c = el.dataset.c; d.matPay[c] = d.matPay[c] || ["", ""]; d.matPay[c][+el.dataset.p] = el.value.trim(); save(); });
+  document.querySelectorAll('input.tp').forEach(el => el.oninput = () => { const k = el.dataset.k; d.treePay[k] = d.treePay[k] || ["", ""]; d.treePay[k][+el.dataset.p] = el.value.trim(); save(); refreshMatrices(id); });
   document.querySelectorAll('input.nc').forEach(el => el.onchange = () => { const c = el.dataset.c; d.nash = d.nash.filter(x => x !== c); if (el.checked) d.nash.push(c); el.closest("td").classList.toggle("nash", el.checked); if (el.checked && d.nashNone){ d.nashNone = false; const nn = document.getElementById("nnone"); if (nn) nn.checked = false; } save(); });
   { const nn = document.getElementById("nnone"); if (nn) nn.onchange = () => { d.nashNone = nn.checked; if (nn.checked){ d.nash = []; document.querySelectorAll("input.nc").forEach(x => { x.checked = false; x.closest("td").classList.remove("nash"); }); } save(); }; }
   document.querySelectorAll('input[name=prob]').forEach(el => el.onchange = () => { d.prob = el.value; save(); });
+}
+function refreshMatrices(id){
+  const d = S.A[id];
+  const mb = document.getElementById("matBox"); if (mb && d.step >= 5) mb.innerHTML = matrixHTML(d, "view", tpf(d));
+  const nb = document.getElementById("nashBox");
+  if (nb && d.step >= 6){ nb.innerHTML = matrixHTML(d, "nash", tpf(d), d.nash); nb.querySelectorAll("input.nc").forEach(el => el.onchange = () => { const c = el.dataset.c; d.nash = d.nash.filter(x => x !== c); if (el.checked) d.nash.push(c); el.closest("td").classList.toggle("nash", el.checked); if (el.checked && d.nashNone){ d.nashNone = false; const nn = document.getElementById("nnone"); if (nn) nn.checked = false; } save(); }); }
 }
 function rerender(id){ const y = window.scrollY; renderA(id, S.page); window.scrollTo(0, y); }
 function msg(id, ok, t){ const m = document.getElementById(id); if (!m) return; m.className = "msg " + (ok ? "ok" : "bad"); m.innerHTML = t; }
@@ -769,7 +776,7 @@ window.nextA = (id, n) => {
     3: () => ([...d.a1, ...d.a2].every(filled) && d.seq !== null) ? "" : "Escribe las dos estrategias de cada jugador e indica cómo deciden.",
     4: () => rankOK(d),
     5: () => outcomes(d).every(o => (d.treePay[o.key] || []).length === 2 && (d.treePay[o.key] || []).every(filled)) ? "" : "Escribe los pagos en todas las ramas del árbol.",
-    6: () => Object.keys(d.matPay).length >= 2 * p2Strats(d).length && Object.values(d.matPay).every(v => v.every(filled)) ? "" : "Completa los pagos de todas las celdas de la matriz.",
+    6: () => outcomes(d).every(o => (d.treePay[o.key] || []).length === 2 && (d.treePay[o.key] || []).every(filled)) ? "" : "Completa primero los pagos de todas las ramas del árbol.",
     7: () => ((d.nash.length || d.nashNone) && filled(d.nashWhy)) ? "" : "Marca los equilibrios de Nash, o indica que no hay ninguno en estrategias puras, y explica tu respuesta.",
     8: () => (d.tipo && filled(d.tipoWhy)) ? "" : "Elige el tipo de juego y explica por qué."}[n];
   const e = need ? need() : "";
@@ -782,17 +789,11 @@ window.checkTree = id => {
   const bad = outcomes(d).filter(o => { const t = d.treePay[o.key] || [], r = d.ranks[o.key] || []; return String(t[0]) !== String(r[0]) || String(t[1]) !== String(r[1]); });
   msg("m4", !bad.length, bad.length ? "No coinciden con tu ranking: " + bad.map(o => esc(oLabel(d, o))).join("; ") + "." : "Los pagos del árbol coinciden con tu ranking.");
 };
-window.checkMat = id => {
-  const d = S.A[id]; d.matChecks++; save();
-  const cols = p2Strats(d), bad = [];
-  for (let i = 0; i < 2; i++) cols.forEach((c, k) => { const v = d.matPay[i + "|" + k] || [], t = d.treePay[cellKey(d, i, c)] || []; if (String(v[0]) !== String(t[0]) || String(v[1]) !== String(t[1])) bad.push("(" + esc(d.a1[i]) + ", " + esc(c.label) + ")"); });
-  msg("m5", !bad.length, bad.length ? "Estas celdas no coinciden con el árbol: " + bad.join("; ") + "." : "Todas las celdas coinciden con el árbol.");
-};
 window.checkNash = id => {
   const d = S.A[id];
   if (!filled(d.nashWhy)){ msg("m6", false, "Primero explica tu respuesta; después podrás comprobarla."); return; }
   d.nashChecks++; save();
-  const nc = nashFromMatrix(p2Strats(d).length, (i, k) => (d.matPay[i + "|" + k] || []).map(Number));
+  const nc = nashFromMatrix(p2Strats(d).length, (i, k) => tpf(d)(i, k).map(Number));
   if (!nc){ msg("m6", false, "Completa primero todos los pagos de la matriz."); return; }
   const a = d.nashNone ? "" : [...d.nash].sort().join(), b = [...nc].sort().join();
   msg("m6", a === b, a === b ? "Tu selección es coherente con tus pagos." : "Tu selección no es coherente con tus pagos. Revisa, celda por celda, si a algún jugador le convendría cambiar de estrategia.");
@@ -900,9 +901,9 @@ async function makePDF(){
       tbl(["Resultado", d.p[0], "Por qué", d.p[1], "Por qué"], outcomes(d).map(o => [oLabel(d, o), (d.ranks[o.key] || [])[0] || "", (d.why[o.key] || [])[0] || "", (d.ranks[o.key] || [])[1] || "", (d.why[o.key] || [])[1] || ""]), {columnStyles: {0: {cellWidth: 36}, 1: {cellWidth: 20, halign: "center"}, 3: {cellWidth: 20, halign: "center"}}});
       need(92); P("Árbol (forma extensiva)", {b: true, s: 9.5, after: 1});
       await tree(d, key => d.treePay[key]);
-      P("Comprobaciones de coherencia realizadas: árbol " + d.treeChecks + ", matriz " + d.matChecks + ", Nash " + d.nashChecks + ".", {s: 8, c: [89, 89, 89], after: 2});
-      need(40); P("Matriz (forma estratégica) y equilibrios de Nash marcados", {b: true, s: 9.5, after: 1});
-      const mr = matRows(d, (i, k) => d.matPay[i + "|" + k], d.nash); tbl(mr.head, mr.body);
+      P("Comprobaciones de coherencia realizadas: árbol " + d.treeChecks + ", Nash " + d.nashChecks + ".", {s: 8, c: [89, 89, 89], after: 2});
+      need(40); P("Matriz (forma estratégica, construida a partir del árbol) y equilibrios de Nash marcados", {b: true, s: 9.5, after: 1});
+      const mr = matRows(d, tpf(d), d.nash); tbl(mr.head, mr.body);
       if (d.nashNone) P("Respuesta: no hay ningún equilibrio de Nash en estrategias puras.", {s: 9.5, after: 1});
       QA("Equilibrio de Nash: explicación", d.nashWhy);
       QA("Tipo de juego: " + (d.tipo || "(sin respuesta)"), d.tipoWhy);
